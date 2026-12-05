@@ -51,7 +51,7 @@ SQLite 3.45.1.
 | `sql/02_products_never_sold.sql` | Which catalogue items earn nothing? | `NOT EXISTS` anti-join | 1 row: Bluetooth Speaker — agrees with Mini #3 query 02 |
 | `sql/03_orders_above_customer_avg.sql` | Which orders beat their own customer's average? | Correlated subquery | 14 orders; biggest: Usman Tariq, order 11, PKR 20,400 vs his avg PKR 11,600 |
 | `sql/04_customers_all_categories.sql` | Who bought from every category? | Double `NOT EXISTS` ("for all") | 5 rows: Ayesha Khan, Usman Tariq, Hassan Raza, Omar Sheikh, Sana Malik |
-| `sql/05_top_product_per_category.sql` | What is the top-earning product in each category? | Correlated `MAX` subquery | 4 rows; Office Chair PKR 72,000, Dinner Set PKR 58,000, Mechanical Keyboard PKR 51,000, Notebook Set PKR 31,200 |
+| `sql/05_top_product_per_category.sql` | What is the top-earning product in each category? | Correlated `MAX` subquery | 4 rows; Office Chair PKR 72,000, Dinner Set 24pc PKR 58,000, Mechanical Keyboard PKR 51,000, Notebook Set PKR 31,200 |
 | `sql/06_customers_no_orders_last_90_days.sql` | Who has gone quiet in the last 90 days? | `NOT EXISTS` + date window | 2 rows: Hira Shah, Danish Iqbal — both never ordered; no existing buyer has lapsed |
 | `sql/07_orders_above_month_avg.sql` | Which orders beat their own month's average? | Correlated subquery on time | 14 orders; Feb avg PKR 8,333.33 vs May avg PKR 14,580 |
 | `sql/08_products_above_category_avg_price.sql` | Which products are priced above their category average? | Scalar subquery, correlated on category | 4 rows: Mechanical Keyboard, Bluetooth Speaker, Office Chair, Dinner Set 24pc |
@@ -61,7 +61,7 @@ SQLite 3.45.1.
 ## Verification (done before delivery)
 
 - All 10 files execute against `data/demo.db` with no errors;
-  `run_queries.py` re-asserts 30 checks on every run, all passing.
+  `run_queries.py` re-asserts 43 checks on every run, all passing.
 - Reconciliation: monthly revenue (query 10) sums to 346,800 =
   order_items total = Mini #1 / Mini #3 verified total.
 - Cross-pack agreement: query 02's never-sold product (Bluetooth

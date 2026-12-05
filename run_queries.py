@@ -6,17 +6,29 @@ Writes: data/demo.db, outputs/*.txt (one per query, headers on),
 Asserts (exit 1 on failure):
   - base data: 12 customers, 9 products, 32 orders, 52 lines
   - every query returns >= 1 row
-  - Q01: 10 customers, 16 above-average orders between them
+  - Q01: 10 customers, 16 above-average orders between them;
+    biggest order is Usman Tariq's PKR 20,400
   - Q02: 1 never-sold product (Bluetooth Speaker) — agrees with Mini #3
-  - Q03: 14 orders, each above its own customer's average
-  - Q04: 5 customers, each bought from all 4 categories (independently re-checked)
-  - Q05: 4 category winners, revenues sum to 212,200, each is its category max
-  - Q06: 2 customers (Hira Shah, Danish Iqbal), both never ordered — no lapsed buyer
-  - Q07: 14 orders, each above its own month's average
-  - Q08: 4 products above their category average list price
-  - Q09: 5 customers above the median spend (34,450), totals sum to 219,600
+  - Q03: 14 orders, each above its own customer's average;
+    order 11's customer average is Usman Tariq's PKR 11,600
+  - Q04: 5 customers, each bought from all 4 categories (independently re-checked);
+    the 5 names are pinned
+  - Q05: 4 category winners, revenues sum to 212,200, each is its category max;
+    the exact (category, product, revenue) winners are pinned
+  - Q06: 2 customers (Hira Shah, Danish Iqbal), both never ordered — no lapsed buyer;
+    the 90-day window starts 2026-03-30
+  - Q07: 14 orders, each above its own month's average;
+    Feb average PKR 8,333.33, May average PKR 14,580
+  - Q08: 4 products above their category average list price;
+    category averages pinned (Electronics 5,500 / Furniture 11,100 /
+    Kitchen 8,850 / Stationery 1,200)
+  - Q09: 5 customers above the median spend (34,450), totals sum to 219,600;
+    the median's middle pair (34,100 / 34,800) is pinned
   - Q10: 6 months, revenue sums to 346,800; Jan has no previous month,
-    Jun change is +21,300 (+29.22%)
+    Jun change is +21,300 (+29.22%); monthly revenues pinned and March
+    (-39.00%) is the only fall
+  - .gitignore excludes the built demo.db (*.db, no un-ignore exception)
+  - suite floor: at least 42 checks ran (locks the suite size)
 """
 import sqlite3
 import sys
@@ -24,9 +36,12 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 fails = []
+checks_run = 0
 
 
 def check(name, cond, detail=""):
+    global checks_run
+    checks_run += 1
     print(f"{'PASS' if cond else 'FAIL'}: {name} {detail}")
     if not cond:
         fails.append(name)
@@ -72,6 +87,9 @@ def main():
           sum(r[2] for r in q01) == 16, f"({sum(r[2] for r in q01)})")
     check("Q01 every biggest order > 10837.5",
           all(r[3] > 10837.5 for r in q01))
+    check("Q01 biggest order = Usman Tariq PKR 20400",
+          max(r[3] for r in q01) == 20400
+          and [r[1] for r in q01 if r[3] == 20400] == ["Usman Tariq"])
 
     # Q02 — NOT EXISTS must agree with Mini #3's LEFT JOIN answer
     check("Q02 never-sold = 1 (Bluetooth Speaker)",
@@ -83,6 +101,8 @@ def main():
     check("Q03 orders above customer avg = 14", len(q03) == 14)
     check("Q03 every order_total > customer_avg",
           all(r[3] > r[4] for r in q03))
+    check("Q03 order 11 customer avg = Usman Tariq PKR 11600",
+          [r for r in q03 if r[0] == 11][0][4] == 11600)
 
     # Q04 — bought from every category (double NOT EXISTS)
     q04 = results["04"][1]
@@ -98,6 +118,9 @@ def main():
            GROUP BY c.customer_id""").fetchall()
     check("Q04 independent re-check: same 5 customers have 4 categories",
           {c for c, n in cats if n == 4} == {r[0] for r in q04})
+    check("Q04 names pinned",
+          [r[1] for r in q04] == ["Ayesha Khan", "Usman Tariq", "Hassan Raza",
+                                  "Omar Sheikh", "Sana Malik"])
 
     # Q05 — top product per category (correlated MAX)
     q05 = results["05"][1]
@@ -112,6 +135,12 @@ def main():
                GROUP BY p.product_id) GROUP BY category""").fetchall())
     check("Q05 each winner is its category max",
           all(cat_max[r[0]] == r[2] for r in q05))
+    check("Q05 exact winners pinned",
+          {r[0]: (r[1], r[2]) for r in q05} == {
+              "Furniture": ("Office Chair", 72000),
+              "Kitchen": ("Dinner Set 24pc", 58000),
+              "Electronics": ("Mechanical Keyboard", 51000),
+              "Stationery": ("Notebook Set", 31200)})
 
     # Q06 — no order in the last 90 days; agrees with Mini #3's never-ordered pair
     q06 = results["06"][1]
@@ -121,12 +150,20 @@ def main():
           str([r[1] for r in q06]))
     check("Q06 both never ordered (no lapsed buyer)",
           all(r[3] == 0 and r[4] is None for r in q06))
+    check("Q06 90-day window starts 2026-03-30",
+          con.execute("SELECT date((SELECT MAX(order_date) FROM orders),"
+                      " '-90 days')").fetchone()[0] == "2026-03-30")
 
     # Q07 — orders above their own month's average
     q07 = results["07"][1]
     check("Q07 orders above month avg = 14", len(q07) == 14)
     check("Q07 every order_total > month_avg",
           all(r[3] > r[4] for r in q07))
+    month_avgs = {r[2][:7]: r[4] for r in q07}
+    check("Q07 Feb month avg = 8333.33", month_avgs.get("2026-02") == 8333.33,
+          str(month_avgs.get("2026-02")))
+    check("Q07 May month avg = 14580", month_avgs.get("2026-05") == 14580,
+          str(month_avgs.get("2026-05")))
 
     # Q08 — products above their category average list price
     q08 = results["08"][1]
@@ -137,6 +174,13 @@ def main():
           str({r[1] for r in q08}))
     check("Q08 every list price > category avg",
           all(r[3] > r[4] for r in q08))
+    cat_avg_price = dict(con.execute(
+        "SELECT category, ROUND(AVG(unit_price), 2) FROM products"
+        " GROUP BY category").fetchall())
+    check("Q08 category avg list prices pinned",
+          cat_avg_price == {"Electronics": 5500.0, "Furniture": 11100.0,
+                            "Kitchen": 8850.0, "Stationery": 1200.0},
+          str(cat_avg_price))
 
     # Q09 — customers above the median spend
     q09 = results["09"][1]
@@ -147,6 +191,8 @@ def main():
     median = (totals[len(totals) // 2 - 1] + totals[len(totals) // 2]) / 2
     check("Q09 median spend = 34450 (independent Python calc)",
           median == 34450, f"({median})")
+    check("Q09 median middle pair = 34100 / 34800",
+          totals[4] == 34100 and totals[5] == 34800, str(totals))
     check("Q09 customers above median = 5", len(q09) == 5)
     check("Q09 median column = 34450",
           all(r[3] == 34450 for r in q09))
@@ -169,6 +215,24 @@ def main():
     ).fetchone()[0]
     check("reconciliation: Q10 total = order_items total = 346800",
           grand == 346800 == sum(r[1] for r in q10))
+    check("Q10 monthly revenues pinned",
+          [(r[0], r[1]) for r in q10] == [
+              ("2026-01", 37100), ("2026-02", 50000), ("2026-03", 30500),
+              ("2026-04", 62100), ("2026-05", 72900), ("2026-06", 94200)])
+    check("Q10 March -39.00% is the only fall",
+          q10[2][4] == -39.0
+          and sum(1 for r in q10 if r[4] is not None and r[4] < 0) == 1)
+
+    # .gitignore must keep the built demo.db out of the repo
+    gitignore = (BASE / ".gitignore").read_text()
+    check(".gitignore excludes *.db, no un-ignore exception",
+          "*.db" in gitignore
+          and not any(line.strip().startswith("!")
+                      for line in gitignore.splitlines()))
+
+    # Floor: locks the suite size so checks can never silently go missing
+    check("suite: at least 42 checks ran", checks_run >= 42,
+          f"({checks_run} ran)")
 
     write_summary(results)
     con.close()
