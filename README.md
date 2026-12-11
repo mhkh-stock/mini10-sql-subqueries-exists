@@ -61,7 +61,7 @@ SQLite 3.45.1.
 ## Verification (done before delivery)
 
 - All 10 files execute against `data/demo.db` with no errors;
-  `run_queries.py` re-asserts 43 checks on every run, all passing.
+  `run_queries.py` re-asserts 46 checks on every run, all passing.
 - Reconciliation: monthly revenue (query 10) sums to 346,800 =
   order_items total = Mini #1 / Mini #3 verified total.
 - Cross-pack agreement: query 02's never-sold product (Bluetooth

@@ -6,16 +6,19 @@
 -- products; this data has no ties, so each category returns exactly one.
 WITH product_revenue AS (
     SELECT p.product_id, p.name, p.category,
-           SUM(oi.quantity * oi.unit_price_at_sale) AS revenue
+           COALESCE(SUM(oi.quantity * oi.unit_price_at_sale), 0) AS revenue
     FROM products AS p
-    JOIN order_items AS oi ON oi.product_id = p.product_id
+    LEFT JOIN order_items AS oi ON oi.product_id = p.product_id
     GROUP BY p.product_id, p.name, p.category
+),
+ranked AS (
+    SELECT category, name, revenue,
+           ROW_NUMBER() OVER (
+               PARTITION BY category ORDER BY revenue DESC, product_id
+           ) AS rn
+    FROM product_revenue
 )
-SELECT pr.category, pr.name, pr.revenue AS revenue_pkr
-FROM product_revenue AS pr
-WHERE pr.revenue = (
-    SELECT MAX(pr2.revenue)
-    FROM product_revenue AS pr2
-    WHERE pr2.category = pr.category
-)
-ORDER BY pr.revenue DESC;
+SELECT category, name, revenue AS revenue_pkr
+FROM ranked
+WHERE rn = 1
+ORDER BY revenue_pkr DESC, category;

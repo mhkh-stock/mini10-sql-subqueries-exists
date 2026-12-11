@@ -28,7 +28,7 @@ Asserts (exit 1 on failure):
     Jun change is +21,300 (+29.22%); monthly revenues pinned and March
     (-39.00%) is the only fall
   - .gitignore excludes the built demo.db (*.db, no un-ignore exception)
-  - suite floor: at least 42 checks ran (locks the suite size)
+  - suite floor: at least 45 checks ran (locks the suite size)
 """
 import sqlite3
 import sys
@@ -223,7 +223,43 @@ def main():
           q10[2][4] == -39.0
           and sum(1 for r in q10 if r[4] is not None and r[4] < 0) == 1)
 
-    # .gitignore must keep the built demo.db out of the repo
+    var = sqlite3.connect(":memory:")
+    con.backup(var)
+    var.execute("INSERT INTO products VALUES (99,'Unsold New','NewCat',1000)")
+    var.execute("DELETE FROM order_items WHERE order_id IN "
+                "(SELECT order_id FROM orders WHERE substr(order_date,1,7)='2026-03')")
+    var.execute("DELETE FROM orders WHERE substr(order_date,1,7)='2026-03'")
+    def vq(fn):
+        return var.execute((BASE / "sql" / fn).read_text()).fetchall()
+    check("variant: Q10 spine keeps zero-sales March, April prev = 0",
+          dict((r[0], r[1]) for r in vq("10_month_over_month_revenue.sql")).get("2026-03") == 0
+          and [r for r in vq("10_month_over_month_revenue.sql")
+               if r[0] == "2026-04"][0][2] == 0)
+    check("variant: Q05 includes unsold new category at 0",
+          any(r[0] == "NewCat" and r[2] == 0
+              for r in vq("05_top_product_per_category.sql")))
+    # Odd-count median: drop the lowest spender's orders -> 9 spenders.
+    var2 = sqlite3.connect(":memory:")
+    con.backup(var2)
+    _low = var2.execute(
+        "SELECT o.customer_id FROM orders o JOIN order_items oi "
+        "ON oi.order_id=o.order_id GROUP BY o.customer_id "
+        "ORDER BY SUM(oi.quantity*oi.unit_price_at_sale) LIMIT 1").fetchone()[0]
+    var2.execute("DELETE FROM order_items WHERE order_id IN "
+                 "(SELECT order_id FROM orders WHERE customer_id=?)", (_low,))
+    var2.execute("DELETE FROM orders WHERE customer_id=?", (_low,))
+    _totals = sorted(t for (t,) in var2.execute(
+        "SELECT SUM(oi.quantity*oi.unit_price_at_sale) FROM orders o "
+        "JOIN order_items oi ON oi.order_id=o.order_id "
+        "GROUP BY o.customer_id").fetchall())
+    _q09 = var2.execute(
+        (BASE / "sql" / "09_customers_above_median_spend.sql").read_text()).fetchall()
+    check("variant: Q09 median correct for odd spender count",
+          len(_totals) == 9 and all(r[3] == _totals[4] for r in _q09),
+          f"totals={_totals} q09={_q09}")
+    var.close(); var2.close()
+
+    # .gitignore must keep the built database out of the repo
     gitignore = (BASE / ".gitignore").read_text()
     check(".gitignore excludes *.db, no un-ignore exception",
           "*.db" in gitignore
@@ -231,7 +267,7 @@ def main():
                       for line in gitignore.splitlines()))
 
     # Floor: locks the suite size so checks can never silently go missing
-    check("suite: at least 42 checks ran", checks_run >= 42,
+    check("suite: at least 45 checks ran", checks_run >= 45,
           f"({checks_run} ran)")
 
     write_summary(results)

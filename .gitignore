@@ -1,2 +1,5 @@
-# Built SQLite database — rebuild any time with: python3 run_queries.py
 *.db
+__pycache__/
+*.pyc
+.venv/
+.env

@@ -20,14 +20,17 @@ customer_totals AS (
     JOIN order_totals AS ot ON ot.order_id = o.order_id
     GROUP BY o.customer_id
 ),
+ranked AS (
+    SELECT total_spent,
+           ROW_NUMBER() OVER (ORDER BY total_spent) AS rn,
+           COUNT(*) OVER () AS n
+    FROM customer_totals
+),
 median_calc AS (
+    -- Middle row for odd n; average of the two middle rows for even n.
     SELECT AVG(total_spent) AS median_spend
-    FROM (
-        SELECT total_spent
-        FROM customer_totals
-        ORDER BY total_spent
-        LIMIT 2 OFFSET (SELECT COUNT(*) / 2 - 1 FROM customer_totals)
-    )
+    FROM ranked
+    WHERE rn IN ((n + 1) / 2, (n + 2) / 2)
 )
 SELECT c.customer_id, c.name, ct.total_spent AS total_spent_pkr,
        (SELECT median_spend FROM median_calc) AS median_spend_pkr
